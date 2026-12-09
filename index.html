@@ -3,30 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Virtual Muzey</title>
+    <title>4 Xonali 3D Virtual Muzey</title>
     <script src="https://telegram.org"></script>
     <script src="https://cloudflare.com"></script>
     <style>
         body { margin: 0; overflow: hidden; font-family: sans-serif; background: #111; color: white; }
-        #ui { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.7); padding: 12px; border-radius: 10px; }
+        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(0,0,0,0.75); padding: 10px; border-radius: 10px; max-width: 260px; }
         input[type="file"] { display: none; }
-        .btn { background: #e11d48; color: white; padding: 10px 15px; border-radius: 8px; cursor: pointer; display: inline-block; font-weight: bold; }
-        #controls { position: absolute; bottom: 20px; width: 100%; text-align: center; z-index: 10; }
-        .nav-btn { background: rgba(255,255,255,0.2); border: 1px solid white; color: white; padding: 12px 20px; margin: 0 5px; border-radius: 50%; font-size: 18px; }
+        .btn { background: #e11d48; color: white; padding: 9px 14px; border-radius: 8px; cursor: pointer; display: inline-block; font-weight: bold; font-size: 13px; }
+        #status { font-size: 11px; margin: 5px 0; color: #ddd; }
+        .rooms { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+        .room-btn { background: #334155; color: white; border: 1px solid #64748b; padding: 5px 8px; border-radius: 6px; font-size: 11px; cursor: pointer; }
+        #controls { position: absolute; bottom: 20px; width: 100%; text-align: center; z-index: 10; user-select: none; }
+        .nav-btn { background: rgba(255,255,255,0.2); border: 1px solid white; color: white; padding: 14px 20px; margin: 0 5px; border-radius: 50%; font-size: 18px; }
     </style>
 </head>
 <body>
     <div id="ui">
-        <label class="btn">📸 Rasmlar yuklash (4 tagacha)
+        <label class="btn">📸 Rasmlar yuklash (50 tagacha)
             <input type="file" id="upload" multiple accept="image/*">
         </label>
-        <p style="font-size: 12px; margin: 5px 0 0;">Ekranni surib atrofga qarang</p>
+        <p id="status">0 / 50 rasm yuklandi. Ekranni surib atrofga qarang.</p>
+        <div class="rooms">
+            <button class="room-btn" onclick="goRoom(0, 12)">1-xona</button>
+            <button class="room-btn" onclick="goRoom(-14, 0)">2-xona</button>
+            <button class="room-btn" onclick="goRoom(14, 0)">3-xona</button>
+            <button class="room-btn" onclick="goRoom(0, -14)">4-xona</button>
+        </div>
     </div>
     <div id="controls">
-        <button class="nav-btn" onclick="move(0, -1)">⬆️</button>
-        <button class="nav-btn" onclick="move(-1, 0)">⬅️</button>
-        <button class="nav-btn" onclick="move(1, 0)">➡️</button>
-        <button class="nav-btn" onclick="move(0, 1)">⬇️</button>
+        <button class="nav-btn" onclick="moveForward(1.5)">⬆️</button>
+        <button class="nav-btn" onclick="moveSide(-1.5)">⬅️</button>
+        <button class="nav-btn" onclick="moveSide(1.5)">➡️</button>
+        <button class="nav-btn" onclick="moveForward(-1.5)">⬇️</button>
     </div>
 
     <script>
@@ -34,62 +43,121 @@
         tg.expand();
 
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x1a1a2e);
+        scene.background = new THREE.Color(0x14141f);
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.set(0, 1.6, 4);
+        camera.position.set(0, 1.7, 14);
+        camera.rotation.order = 'YXZ';
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.body.appendChild(renderer.domElement);
 
-        const light = new THREE.AmbientLight(0xffffff, 1.2);
+        const light = new THREE.AmbientLight(0xffffff, 1.35);
         scene.add(light);
 
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0x3b2f2f }));
+        // Umumiy pol va shift (44x44 metr)
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), new THREE.MeshStandardMaterial({ color: 0x2b211e }));
         floor.rotation.x = -Math.PI / 2;
         scene.add(floor);
 
-        const wallMat = new THREE.MeshStandardMaterial({ color: 0xf5f5dc, side: THREE.DoubleSide });
-        const walls = [
-            { pos: [0, 2.5, -6], rot: [0, 0, 0] },
-            { pos: [-6, 2.5, 0], rot: [0, Math.PI / 2, 0] },
-            { pos: [6, 2.5, 0], rot: [0, -Math.PI / 2, 0] },
-            { pos: [0, 2.5, 6], rot: [0, Math.PI, 0] }
-        ];
-        walls.forEach(w => {
-            const mesh = new THREE.Mesh(new THREE.PlaneGeometry(12, 5), wallMat);
-            mesh.position.set(...w.pos);
-            mesh.rotation.set(...w.rot);
-            scene.add(mesh);
-        });
+        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), new THREE.MeshStandardMaterial({ color: 0x1c1c28 }));
+        ceiling.rotation.x = Math.PI / 2;
+        ceiling.position.y = 5;
+        scene.add(ceiling);
 
-        const framePositions = [
-            { pos: [0, 2.2, -5.9], rot: [0, 0, 0] },
-            { pos: [-5.9, 2.2, 0], rot: [0, Math.PI / 2, 0] },
-            { pos: [5.9, 2.2, 0], rot: [0, -Math.PI / 2, 0] },
-            { pos: [0, 2.2, 5.9], rot: [0, Math.PI, 0] }
-        ];
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xf5f2eb, side: THREE.DoubleSide });
+        const innerWallMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd3 });
+
+        function createWall(w, h, d, x, y, z, mat = wallMat) {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            mesh.position.set(x, y, z);
+            scene.add(mesh);
+        }
+
+        // 4 ta tashqi chegara devorlari
+        createWall(44, 5, 0.5, 0, 2.5, -22);
+        createWall(44, 5, 0.5, 0, 2.5, 22);
+        createWall(0.5, 5, 44, -22, 2.5, 0);
+        createWall(0.5, 5, 44, 22, 2.5, 0);
+
+        // Xonalarni ajratuvchi ichki devorlar (o'rtasida 4 metrlik keng eshik qoldirilgan)
+        // 1-xona (Old) va Markaz orasidagi devor (z = 6)
+        createWall(18, 5, 0.4, -11, 2.5, 6, innerWallMat);
+        createWall(18, 5, 0.4, 11, 2.5, 6, innerWallMat);
+
+        // 4-xona (Orqa) va Markaz orasidagi devor (z = -6)
+        createWall(18, 5, 0.4, -11, 2.5, -6, innerWallMat);
+        createWall(18, 5, 0.4, 11, 2.5, -6, innerWallMat);
+
+        // 2-xona (Chap) eshikli devori (x = -7)
+        createWall(0.4, 5, 16, -7, 2.5, -14, innerWallMat);
+        createWall(0.4, 5, 16, -7, 2.5, 14, innerWallMat);
+
+        // 3-xona (O'ng) eshikli devori (x = 7)
+        createWall(0.4, 5, 16, 7, 2.5, -14, innerWallMat);
+        createWall(0.4, 5, 16, 7, 2.5, 14, innerWallMat);
+
+        // 50 ta ramka joylashtirish
         const frames = [];
-        framePositions.forEach(fp => {
-            const frame = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.2), new THREE.MeshBasicMaterial({ color: 0x333333 }));
-            frame.position.set(...fp.pos);
-            frame.rotation.set(...fp.rot);
+        const frameGeo = new THREE.PlaneGeometry(2.3, 1.7);
+        const emptyMat = new THREE.MeshBasicMaterial({ color: 0x333333 });
+
+        function addFrame(x, y, z, rotY) {
+            if (frames.length >= 50) return;
+            const frame = new THREE.Mesh(frameGeo, emptyMat);
+            frame.position.set(x, y, z);
+            frame.rotation.y = rotY;
             scene.add(frame);
             frames.push(frame);
-        });
+        }
 
+        // 1-XONA (Old zal: z = 6 dan 22 gacha) - 12 ta rasm
+        for (let x = -18; x <= 18; x += 4.5) addFrame(x, 2.2, 21.7, Math.PI); // Orqa devor (9 ta)
+        addFrame(-15, 2.2, 6.25, 0);
+        addFrame(-10, 2.2, 6.25, 0);
+        addFrame(10, 2.2, 6.25, 0);
+
+        // 2-XONA (Chap zal: x = -22 dan -7 gacha) - 13 ta rasm
+        for (let z = -18; z <= 18; z += 4.5) addFrame(-21.7, 2.2, z, Math.PI / 2); // Chap devor (9 ta)
+        for (let z = -18; z <= -8; z += 3.3) addFrame(-7.25, 2.2, z, -Math.PI / 2); // Ichki devor (4 ta)
+
+        // 3-XONA (O'ng zal: x = 7 dan 22 gacha) - 13 ta rasm
+        for (let z = -18; z <= 18; z += 4.5) addFrame(21.7, 2.2, z, -Math.PI / 2); // O'ng devor (9 ta)
+        for (let z = 8; z <= 18; z += 3.3) addFrame(7.25, 2.2, z, Math.PI / 2); // Ichki devor (4 ta)
+
+        // 4-XONA (Orqa zal: z = -22 dan -6 gacha) - 12 ta rasm
+        for (let x = -18; x <= 18; x += 4.5) addFrame(x, 2.2, -21.7, 0); // Eng orqa devor (9 ta)
+        addFrame(-15, 2.2, -6.25, Math.PI);
+        addFrame(-10, 2.2, -6.25, Math.PI);
+        addFrame(10, 2.2, -6.25, Math.PI);
+
+        // Rasmlarni yuklash
         document.getElementById('upload').addEventListener('change', function(e) {
             const files = e.target.files;
-            for (let i = 0; i < Math.min(files.length, 4); i++) {
+            const count = Math.min(files.length, 50);
+            document.getElementById('status').innerText = `${count} ta rasm yuklanmoqda...`;
+
+            let loaded = 0;
+            for (let i = 0; i < count; i++) {
                 const reader = new FileReader();
                 reader.onload = function(event) {
                     const texture = new THREE.TextureLoader().load(event.target.result);
                     frames[i].material = new THREE.MeshBasicMaterial({ map: texture });
+                    loaded++;
+                    if (loaded === count) {
+                        document.getElementById('status').innerText = `✅ ${count} / 50 rasm 4 ta xonaga joylandi!`;
+                    }
                 };
                 reader.readAsDataURL(files[i]);
             }
         });
 
+        // Xonaga tezkor o'tish
+        function goRoom(x, z) {
+            camera.position.set(x, 1.7, z);
+        }
+
+        // Ekranni surib atrofga qarash
         let isDragging = false, prevX = 0;
         document.addEventListener('touchstart', e => { isDragging = true; prevX = e.touches[0].clientX; });
         document.addEventListener('touchend', () => isDragging = false);
@@ -100,9 +168,13 @@
             prevX = e.touches[0].clientX;
         });
 
-        function move(x, z) {
-            camera.position.x += x * 0.8;
-            camera.position.z += z * 0.8;
+        function moveForward(dist) {
+            camera.position.x -= Math.sin(camera.rotation.y) * dist;
+            camera.position.z -= Math.cos(camera.rotation.y) * dist;
+        }
+        function moveSide(dist) {
+            camera.position.x += Math.cos(camera.rotation.y) * dist;
+            camera.position.z -= Math.sin(camera.rotation.y) * dist;
         }
 
         function animate() {
